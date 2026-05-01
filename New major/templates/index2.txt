@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>// PROJECT VULCAN: Deep Scan & Categorization Console</title>
+    <!-- Load Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Chart.js for data visualization --><script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <!-- Custom Tailwind Configuration (for a 'cyber' aesthetic) --><script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-neon': '#39FF14', // Neon Green
+                        'danger-red': '#EF4444',
+                        'warning-yellow': '#FBBF24',
+                        'safe-green': '#10B981',
+                        'low-risk-zone': '#10B981',
+                        'medium-concern-zone': '#FBBF24',
+                        'high-threat-zone': '#EF4444',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['Consolas', 'Menlo', 'monospace'],
+                    },
+                    keyframes: {
+                        'scan-line': {
+                            '0%, 100%': { transform: 'translateY(0%)' },
+                            '50%': { transform: 'translateY(100%)' },
+                        },
+                        'reveal-pop': {
+                            '0%': { transform: 'scale(0.9) translateY(10px)', opacity: '0', 'box-shadow': 'none' },
+                            '100%': { transform: 'scale(1) translateY(0)', opacity: '1', 'box-shadow': '0 0 15px rgba(16, 185, 129, 0.6)' },
+                        },
+                        'slide-in-top': {
+                            '0%': { transform: 'translateY(-10px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        },
+                        'rotate-needle': {
+                            '0%': { transform: 'rotate(-90deg)' },
+                            '100%': { transform: 'rotate(var(--rotation-deg))' } /* dynamically set */
+                        },
+                        'pulse-card-border': {
+                            '0%, 100%': { 'border-color': 'rgba(57, 255, 20, 0.3)' },
+                            '50%': { 'border-color': 'rgba(57, 255, 20, 0.8)' }
+                        }
+                    },
+                    animation: {
+                        'scan-line': 'scan-line 4s infinite linear',
+                        'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'result-reveal': 'reveal-pop 0.6s ease-out forwards',
+                        'log-slide': 'slide-in-top 0.3s ease-out forwards',
+                        'rotate-needle': 'rotate-needle 1s ease-out forwards',
+                        'pulse-border': 'pulse-card-border 2s infinite ease-in-out',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Apply custom scrollbar styling for a cleaner look */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; } /* Transparent track */
+        ::-webkit-scrollbar-thumb { background: #39FF14; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #10B981; }
+
+        /* Body Background for Transparency Effect */
+        body {
+            background-color: #000411; /* Very dark blue-black */
+            /* Subtle radial gradient to give depth */
+            background-image: radial-gradient(circle at top right, rgba(57, 255, 20, 0.1), transparent 30%),
+                              radial-gradient(circle at bottom left, rgba(25, 25, 112, 0.2), transparent 40%);
+            min-height: 100vh;
+        }
+        
+        /* Redefine card styles for a transparent, glass-like look */
+        .transparent-card {
+            /* Semi-transparent dark background */
+            background-color: rgba(27, 38, 59, 0.4); /* Reduced opacity for more transparency */
+            /* Glassmorphism effect */
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px); /* For Safari compatibility */
+        }
+        
+        /* Redefine inner element styles for higher transparency */
+        .transparent-inner-bg {
+            background-color: rgba(0, 0, 0, 0.2); /* Reduced opacity for more transparency */
+        }
+
+        /* Styling for the log feed area to mimic a terminal window */
+        .terminal-log-bg {
+            background-color: rgba(0, 0, 0, 0.8); /* Darker, less transparent black for high contrast */
+            border: 1px solid #10172A; /* Subtle border */
+        }
+
+        /* Custom glow effect for neon elements */
+        .neon-glow {
+            box-shadow: 0 0 5px #39FF14, 0 0 10px #39FF14, 0 0 15px #39FF14;
+        }
+
+        /* Styling for the simulated video feed / drop zone */
+        .video-drop-zone {
+            position: relative;
+            overflow: hidden;
+            border: 2px dashed #39FF14; /* Dashed border for drop zone */
+            box-shadow: inset 0 0 10px rgba(57, 255, 20, 0.5);
+        }
+
+        /* Animated scan line for a high-tech feel */
+        .scan-line {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: linear-gradient(90deg, transparent, #39FF14, transparent);
+            opacity: 0.8;
+            animation: scan-line 4s infinite linear;
+            box-shadow: 0 0 5px #39FF14;
+        }
+
+        /* Specific styles for the tacometer */
+        .tacometer-container {
+            width: 100%;
+            max-width: 200px;
+            margin: 0 auto;
+            position: relative;
+        }
+
+        .tacometer-meter {
+            transform: rotate(-90deg); /* Start from left */
+            transform-origin: 50% 50%;
+        }
+
+        .tacometer-needle {
+            transform-origin: 50% 100%; /* Rotate from the base of the needle */
+            animation: rotate-needle 1s ease-out forwards;
+            --rotation-deg: -90deg; /* Default: Low Risk */
+        }
+
+        .tacometer-label {
+            font-size: 0.75rem;
+            position: absolute;
+            bottom: 5px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #E5E7EB; /* Gray-200 */
+        }
+    </style>
+</head>
+<body class="text-gray-100 font-mono p-4">
+
+    <!-- Main Container --><div id="app" class="max-w-7xl mx-auto space-y-6">
+
+        <!-- Header: System Status --><header class="text-center py-4 border-b border-primary-neon/50">
+            <h1 class="text-3xl font-bold tracking-widest text-primary-neon neon-glow inline-block px-4 py-1 rounded-lg">
+                :: THREAT MATRIX :: DEEP ANALYTICS CONSOLE
+            </h1>
+            <p class="text-sm text-gray-400 mt-1">YOLO-Based Detection Pipeline Status: <span id="systemStatus" class="text-safe-green font-bold">ACTIVE</span></p>
+        </header>
+
+        <!-- Dashboard Grid --><main class="grid grid-cols-1 lg:col-span-1 lg:grid-cols-4 gap-6">
+
+            <!-- Left Panel: Live Terminal Output (Expanded) --><section class="lg:col-span-1 space-y-4">
+                <div class="transparent-card p-6 rounded-xl border border-primary-neon/30 shadow-lg h-full max-h-[500px] flex flex-col">
+                    <h2 class="text-lg font-semibold mb-3 text-primary-neon">LIVE SERVER CONSOLE (app.py)</h2>
+                    
+                    <!-- Condensed Metrics Display REMOVED -->
+
+                    <div class="terminal-log-bg p-3 rounded-lg flex-grow overflow-y-auto">
+                        <ul id="logFeed" class="space-y-2 text-sm">
+                            <!-- Logs injected here --></ul>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Center Console: Video Input and Live Analysis --><section class="lg:col-span-2 space-y-4">
+                <div class="transparent-card p-6 rounded-xl border border-primary-neon/30 shadow-lg">
+                    <h2 class="text-lg font-semibold mb-3 text-primary-neon">VIDEO INPUT & QUEUE</h2>
+
+                    <!-- Video Drop Zone --><div id="dropZone" class="video-drop-zone w-full h-40 flex flex-col items-center justify-center mb-4 cursor-pointer transition duration-300 hover:opacity-80">
+                        <div class="scan-line"></div>
+                        <p class="text-lg text-gray-400">DROP ANY FILE HERE TO RE-SCAN SERVER FOLDER</p>
+                        <p class="text-sm text-gray-500">(The server must find the video in its local folder.)</p>
+                        <input type="file" id="videoFileInput" accept="video/*" class="hidden">
+                    </div>
+
+                    <!-- Individual Video Cards Container --><div id="videoCardsContainer" class="space-y-4 max-h-96 overflow-y-auto pr-2">
+                        <!-- Video cards will be dynamically added here --></div>
+
+                    <button id="analyzeButton" class="w-full py-3 bg-primary-neon text-dark-bg font-bold rounded-lg shadow-xl hover:bg-safe-green transition duration-200 disabled:opacity-50 active:scale-95 mt-4">
+                        <span id="buttonText">REFRESH / START ANALYSIS</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Right Panel: Category Distribution Chart --><section class="lg:col-span-1 space-y-4">
+                <div class="transparent-card p-6 rounded-xl border border-primary-neon/30 shadow-lg h-full flex flex-col">
+                    <h2 class="text-lg font-semibold mb-4 text-primary-neon">GLOBAL SENSITIVITY DISTRIBUTION</h2>
+                    <div class="flex-grow">
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                    <div id="categorySummary" class="mt-4 text-sm space-y-1">
+                        <!-- Summary injected here --></div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Footer: Global Progress Tracker (now more for overall system health) --><footer class="transparent-card p-4 rounded-xl border border-primary-neon/30 shadow-lg">
+            <h2 class="text-sm font-semibold mb-2 text-primary-neon">SYSTEM-WIDE PIPELINE HEALTH</h2>
+            <div class="transparent-inner-bg w-full rounded-full h-3">
+                <div id="globalProgressBar" class="h-3 rounded-full transition-all duration-500" style="width: 0%; background-color: #00FF00;"></div>
+            </div>
+            <p id="globalProgressLabel" class="text-xs text-gray-400 mt-2 text-right">Awaiting Video Input...</p>
+        </footer>
+
+        <!-- Custom modal for error/confirmation (instead of alert()) --><div id="customModal" class="hidden fixed inset-0 bg-opacity-90 flex items-center justify-center z-50" style="background-color: rgba(16, 23, 42, 0.9);">
+            <div class="transparent-card p-8 rounded-xl border border-danger-red/50 shadow-2xl w-80">
+                <h3 id="modalTitle" class="text-xl font-bold text-danger-red mb-4"></h3>
+                <p id="modalMessage" class="text-gray-300 mb-6"></p>
+                <button id="modalCloseButton" class="w-full py-2 bg-danger-red text-white font-bold rounded-lg hover:bg-red-700 transition">
+                    Dismiss
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Video Card Template (hidden) --><template id="video-card-template">
+        <div class="video-card transparent-inner-bg p-4 rounded-xl border border-primary-neon/30 shadow-md transition-all duration-300 relative">
+            <h3 class="text-md font-semibold text-primary-neon mb-2 flex justify-between items-center">
+                <span data-id="fileName" class="truncate max-w-[calc(100%-60px)]">Video File Name.mp4</span>
+                <span data-id="cardStatus" class="text-xs text-warning-yellow font-bold">QUEUED</span>
+            </h3>
+            <div class="transparent-card w-full rounded-full h-2 mb-2">
+                <div data-id="cardProgressBar" class="h-2 rounded-full transition-all duration-300" style="width: 0%; background-color: #FBBF24;"></div>
+            </div>
+            <p class="text-xs text-gray-500 mb-4"><span data-id="cardProgressLabel">Awaiting analysis...</span></p>
+
+            <div data-id="finalResults" class="hidden mt-4 pt-4 border-t border-gray-700/50">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <p class="text-xs text-gray-400">Category:</p>
+                        <p data-id="finalCategory" class="text-md font-bold text-danger-red">UNKNOWN</p>
+                        <p class="text-xs text-gray-400 mt-2">Detections:</p>
+                        <p data-id="detectionCount" class="text-md font-bold text-warning-yellow">0</p>
+                    </div>
+                    <div class="tacometer-container">
+                        <svg viewBox="0 0 200 100" class="tacometer-meter" width="100%" height="100%">
+                            <defs>
+                                <filter id="glow">
+                                    <feGaussianBlur stdDeviation="2.5" result="coloredBlur"/>
+                                    <feMerge>
+                                        <feMergeNode in="coloredBlur"/>
+                                        <feMergeNode in="SourceGraphic"/>
+                                    </feMerge>
+                                </filter>
+                            </defs>
+                            <!-- Background Arc --><path d="M 10 90 A 90 90 0 0 1 190 90" fill="none" stroke="#2D3748" stroke-width="20"/>
+
+                            <!-- Low Risk (Green) --><path d="M 10 90 A 90 90 0 0 1 66.6 27.4" fill="none" stroke="#10B981" stroke-width="20" stroke-linecap="round"/>
+                            <!-- Medium Concern (Yellow) --><path d="M 66.6 27.4 A 90 90 0 0 1 133.4 27.4" fill="none" stroke="#FBBF24" stroke-width="20" stroke-linecap="round"/>
+                            <!-- High Threat (Red) --><path d="M 133.4 27.4 A 90 90 0 0 1 190 90" fill="none" stroke="#EF4444" stroke-width="20" stroke-linecap="round"/>
+
+                            <!-- Needle --><line x1="100" y1="100" x2="100" y2="20" stroke="white" stroke-width="2" class="tacometer-needle" style="--rotation-deg: -90deg;"/>
+                            <circle cx="100" cy="100" r="5" fill="white" stroke="#39FF14" stroke-width="2" />
+                        </svg>
+                        <div class="absolute w-full flex justify-between px-2 text-xs bottom-0">
+                            <span class="text-low-risk-zone">Low</span>
+                            <span class="text-medium-concern-zone">Med</span>
+                            <span class="text-high-threat-zone">High</span>
+                        </div>
+                        <p data-id="tacometerCategoryLabel" class="tacometer-label text-md font-bold text-center mt-2"></p>
+                    </div>
+                </div>
+                <button data-id="rationaleButton" class="mt-4 w-full py-2 px-4 text-xs font-bold text-dark-bg bg-primary-neon rounded-lg hover:bg-safe-green transition disabled:opacity-50">
+                    <span data-id="rationaleButtonText">✨ Generate Threat Rationale</span>
+                </button>
+            </div>
+        </div>
+    </template>
+
+
+    <script>
+        // --- API & Utility Functions ---
+
+        /**
+         * Converts a base64 string to an ArrayBuffer. Required for handling API audio data.
+         */
+        const base64ToArrayBuffer = (base64) => {
+            const binaryString = atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes.buffer;
+        };
+
+        /**
+         * ANIMATION FUNCTION: Smoothly animates a numerical counter.
+         */
+        function animateCounter(elementId, start, end, duration = 1500) {
+            const element = document.getElementById(elementId);
+            if (!element) return;
+
+            let startTime = null;
+            const step = (timestamp) => {
+                if (!startTime) startTime = timestamp;
+                const progress = timestamp - startTime;
+                const fraction = Math.min(progress / duration, 1);
+                const value = Math.floor(fraction * (end - start) + start);
+
+                element.textContent = value.toLocaleString();
+
+                if (fraction < 1) {
+                    window.requestAnimationFrame(step);
+                }
+            };
+            window.requestAnimationFrame(step);
+        }
+
+        /**
+         * LOGGING FUNCTION: Adds a message to the log feed with animation.
+         */
+        async function logMessage(message, color = 'text-gray-400') {
+            const li = document.createElement('li');
+            li.className = `${color} transition-opacity duration-500 opacity-0 animate-log-slide`;
+            li.innerHTML = `<span class="text-primary-neon/80">[${new Date().toLocaleTimeString()}]</span> ${message}`;
+            logFeed.prepend(li);
+            // Limit log entries to 5
+            while (logFeed.children.length > 5) {
+                logFeed.removeChild(logFeed.lastChild);
+            }
+            setTimeout(() => li.classList.remove('opacity-0'), 10);
+        }
+
+        /**
+         * A simplified utility function to show a custom modal instead of alert().
+         */
+        const showModal = (title, message, isError = true) => {
+            const modal = document.getElementById('customModal');
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalMessage').textContent = message;
+
+            const modalCard = modal.querySelector('.transparent-card');
+            if (isError) {
+                modalCard.classList.remove('border-safe-green/50');
+                modalCard.classList.add('border-danger-red/50');
+            } else {
+                modalCard.classList.remove('border-danger-red/50');
+                modalCard.classList.add('border-safe-green/50');
+            }
+
+            modal.classList.remove('hidden');
+        };
+
+        document.getElementById('modalCloseButton').addEventListener('click', () => {
+            document.getElementById('customModal').classList.add('hidden');
+        });
+
+        // --- Gemini LLM API Setup ---
+        const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent";
+        const apiKey = ""; // Canvas will inject the API key
+
+        /**
+         * Calls the Gemini API with exponential backoff for reliability.
+         * @param {string} prompt - The user query for the model.
+         * @param {string} systemInstruction - The persona and instruction for the model.
+         * @returns {Promise<string>} The generated text content.
+         */
+        async function geminiGenerateContent(prompt, systemInstruction) {
+            const maxRetries = 5;
+            for (let attempt = 0; attempt < maxRetries; attempt++) {
+                try {
+                    const payload = {
+                        contents: [{ parts: [{ text: prompt }] }],
+                        systemInstruction: { parts: [{ text: systemInstruction }] },
+                    };
+
+                    const response = await fetch(`${GEMINI_API_URL}?key=${apiKey}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.status === 429 && attempt < maxRetries - 1) {
+                        const delay = Math.pow(2, attempt) * 1000;
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        continue;
+                    }
+
+                    if (!response.ok) {
+                        throw new Error(`API call failed with status: ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                    if (!text) {
+                        throw new Error("Received empty or malformed response from Gemini API.");
+                    }
+
+                    return text;
+
+                } catch (error) {
+                    if (attempt === maxRetries - 1) {
+                        throw new Error(`Gemini API call failed after ${maxRetries} attempts: ${error.message}`);
+                    }
+                }
+            }
+        }
+        
+        // --- Firebase/Auth/App Initialization (Required boilerplate) ---
+
+        // Global variables provided by the Canvas environment
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db;
+        let auth;
+        let userId = 'anon_user'; // Default placeholder
+        // totalVideosProcessed will be updated by animateCounter()
+        
+        // Mock API Constants
+        const API_BASE_URL = window.location.origin;
+        const POLLING_INTERVAL = 2000; // Poll every 2 seconds
+
+        // Global State
+        let videoData = {}; // Stores { videoName: { card: element, status: 'queued'|'analyzing'|'completed', alerts: 0, category: '...' } }
+        let activePollingId = null;
+
+
+        // Mock Firebase functions since Firestore is not strictly needed for this *UI* demo,
+        // but the boilerplate must be present for a complete app structure.
+        const initializeApp = (config) => ({ name: 'mock-app', config });
+        const getFirestore = (app) => ({ name: 'mock-firestore' });
+        const getAuth = (app) => ({ name: 'mock-auth' });
+        const signInWithCustomToken = async (auth, token) => { console.log('Mock sign in with token:', token); return { user: { uid: 'mock-user-token' } }; };
+        const signInAnonymously = async (auth) => { console.log('Mock anonymous sign in'); return { user: { uid: 'mock-user-anon' } }; };
+        const onAuthStateChanged = (auth, callback) => {
+             // Simulate immediate auth completion for UI setup
+             callback({ uid: initialAuthToken ? 'mock-user-token' : 'mock-user-anon' });
+             return () => {}; // Mock unsubscribe
+        };
+
+        // Mocking up the initialization sequence for the boilerplate requirement
+        window.onload = async () => {
+            if (firebaseConfig) {
+                // Mock Initialization
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        userId = user.uid;
+                    } else {
+                        try {
+                            if (initialAuthToken) {
+                                const result = await signInWithCustomToken(auth, initialAuthToken);
+                                userId = result.user.uid;
+                            } else {
+                                const result = await signInAnonymously(auth);
+                                userId = result.user.uid;
+                            }
+                        } catch (error) {
+                            console.error("Mock Authentication failed:", error);
+                            userId = 'fallback-' + crypto.randomUUID();
+                        }
+                    }
+                    // Start the chart initialization and initial data fetch after auth check
+                    initChart();
+                    fetchVideoDataAndRender();
+                });
+            } else {
+                // If no firebase config is present, proceed with local init
+                initChart();
+                fetchVideoDataAndRender();
+            }
+        };
+
+        // --- Chart.js Initialization ---
+        let categoryChart;
+        // Initial chart data will be empty or fetched from server (but starting at 0 for now)
+        const chartData = {
+            'High Threat': 0,
+            'Medium Concern': 0,
+            'Low Risk': 0,
+        };
+
+        function getChartConfig(data) {
+            const labels = Object.keys(data);
+            const values = Object.values(data);
+
+            const backgroundColors = [
+                '#EF4444', // Danger Red
+                '#FBBF24', // Warning Yellow
+                '#10B981', // Safe Green
+            ];
+
+            return {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: backgroundColors,
+                        hoverOffset: 10,
+                        borderWidth: 0,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '70%',
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                color: '#E5E7EB', // Gray-200
+                                font: { family: 'Consolas', size: 14 }
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const label = context.label || '';
+                                    const value = context.parsed;
+                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                    const percentage = total > 0 ? ((value / total) * 100).toFixed(1) + '%' : '0.0%';
+                                    return `${label}: ${percentage} (${value} Videos)`;
+                                }
+                            }
+                        },
+                        title: {
+                            display: true,
+                            text: 'Video Sensitivity Breakdown',
+                            color: '#39FF14',
+                            font: { family: 'Consolas', size: 16 }
+                        }
+                    }
+                }
+            };
+        }
+
+        function initChart() {
+            const ctx = document.getElementById('categoryChart').getContext('2d');
+            categoryChart = new Chart(ctx, getChartConfig(chartData));
+            updateCategorySummary(chartData);
+        }
+
+        function updateCategorySummary(data) {
+            const summaryElement = document.getElementById('categorySummary');
+            summaryElement.innerHTML = '';
+            const total = Object.values(data).reduce((a, b) => a + b, 0);
+
+            Object.keys(data).forEach(label => {
+                const value = data[label];
+                const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : '0.0';
+                let colorClass = 'text-white';
+                if (label === 'High Threat') colorClass = 'text-danger-red';
+                else if (label === 'Medium Concern') colorClass = 'text-warning-yellow';
+                else if (label === 'Low Risk') colorClass = 'text-safe-green';
+
+                summaryElement.innerHTML += `
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">${label}:</span>
+                        <span class="${colorClass} font-bold">${percentage}%</span>
+                    </div>
+                `;
+            });
+        }
+
+
+        // --- UI and Interaction Logic ---
+
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('videoFileInput');
+        const analyzeButton = document.getElementById('analyzeButton');
+        const videoCardsContainer = document.getElementById('videoCardsContainer');
+        const globalProgressBar = document.getElementById('globalProgressBar');
+        const globalProgressLabel = document.getElementById('globalProgressLabel');
+        const logFeed = document.getElementById('logFeed');
+        const videoCardTemplate = document.getElementById('video-card-template');
+
+        // 1. Handle File Selection (now just a trigger for server re-scan)
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                 // Prevent actual file upload, use file selection as a trigger
+                 logMessage(`[INPUT] File ${e.target.files[0].name} detected. Triggering server re-scan... (NOTE: File must be in the server's VIDEO_FOLDER)`, 'text-primary-neon');
+                 fetchVideoDataAndRender();
+            }
+        });
+
+        // 2. Handle Drag and Drop (now just a trigger for server re-scan)
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, preventDefaults, false);
+        });
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, highlight, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, unhighlight, false);
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            preventDefaults(e);
+            unhighlight(e);
+            if (e.dataTransfer.files.length > 0) {
+                 logMessage(`[INPUT] File(s) dropped. Triggering server re-scan...`, 'text-primary-neon');
+                 fetchVideoDataAndRender();
+            }
+        }, false);
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        function highlight() {
+            dropZone.classList.add('neon-glow');
+            dropZone.classList.remove('border-primary-neon/30');
+            dropZone.style.borderColor = 'white';
+        }
+
+        function unhighlight() {
+            dropZone.classList.remove('neon-glow');
+            dropZone.classList.add('border-primary-neon/30');
+            dropZone.style.borderColor = '#39FF14';
+        }
+
+        function updateAnalyzeButtonState(data) {
+            const queuedVideos = data.videos.filter(v => !data.history[v]);
+            if (queuedVideos.length > 0) {
+                analyzeButton.disabled = false;
+                analyzeButton.querySelector('#buttonText').textContent = `START ANALYSIS FOR ${queuedVideos.length} NEW VIDEO(S)`;
+            } else {
+                analyzeButton.disabled = false;
+                analyzeButton.querySelector('#buttonText').textContent = 'REFRESH / START ANALYSIS';
+            }
+        }
+
+        function updateGlobalProgress() {
+            const total = Object.keys(videoData).length;
+            const completed = Object.keys(videoData).filter(name => videoData[name].status === 'completed').length;
+            const inProgress = Object.keys(videoData).filter(name => videoData[name].status === 'analyzing').length;
+
+            if (total === 0) {
+                globalProgressBar.style.width = '0%';
+                globalProgressBar.style.backgroundColor = '#00FF00';
+                globalProgressLabel.textContent = 'Awaiting Video Input...';
+            } else {
+                let progressPercent = (completed / total) * 100;
+                let color = '#FBBF24'; // Warning Yellow
+                let label = `${completed} / ${total} videos completed.`;
+
+                if (inProgress > 0) {
+                    label = `Analyzing ${inProgress} video(s)... ${completed} / ${total} completed.`;
+                    color = '#39FF14'; // Primary Neon
+                } else if (completed === total && total > 0) {
+                    label = `All ${total} videos processed.`;
+                    color = '#10B981'; // Safe Green
+                    progressPercent = 100;
+                } else if (total > 0 && completed === 0 && inProgress === 0) {
+                    label = `${total} videos queued.`;
+                    color = '#FBBF24'; // Warning Yellow
+                }
+                globalProgressBar.style.width = `${progressPercent}%`;
+                globalProgressBar.style.backgroundColor = color;
+                globalProgressLabel.textContent = label;
+            }
+        }
+
+        function mapCategoryToStyle(category) {
+            let categoryMap = {
+                "Child Friendly": { name: "Low Risk", color: "text-safe-green", rotation: -90 },
+                "Teen Friendly": { name: "Medium Concern", color: "text-warning-yellow", rotation: 0 },
+                "Adult Only": { name: "High Threat", color: "text-danger-red", rotation: 90 },
+                "Pending": { name: "Pending", color: "text-gray-400", rotation: -90 },
+                "Unknown": { name: "Unknown", color: "text-gray-500", rotation: -90 }
+            };
+            return categoryMap[category] || categoryMap["Unknown"];
+        }
+
+        // --- Core UI Update and Polling Logic ---
+
+        function getOrCreateCard(videoName) {
+            let cardElement = document.querySelector(`.video-card[data-video-name="${videoName}"]`);
+            if (!cardElement) {
+                // Create new card
+                cardElement = videoCardTemplate.content.cloneNode(true).firstElementChild;
+                cardElement.setAttribute('data-video-name', videoName);
+                cardElement.querySelector('[data-id="fileName"]').textContent = videoName;
+                
+                // Add click listener for the Rationale button
+                const rationaleButton = cardElement.querySelector('[data-id="rationaleButton"]');
+                rationaleButton.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    // Get data directly from the videoData global state
+                    const videoInfo = videoData[videoName];
+                    if (videoInfo && videoInfo.status === 'completed') {
+                        generateRationaleHandler(videoName, videoInfo.category, videoInfo.alerts, rationaleButton);
+                    }
+                });
+
+                videoCardsContainer.prepend(cardElement);
+            }
+            return cardElement;
+        }
+
+        function updateCardUI(videoName, cardElement, data) {
+            const progress = data.progress;
+            const category = data.category;
+            const statusEntry = videoData[videoName];
+
+            // Update global state data for Rationale button to access
+            if (statusEntry) {
+                 statusEntry.alerts = data.alerts;
+                 statusEntry.category = category;
+            }
+
+
+            const cardProgressBar = cardElement.querySelector('[data-id="cardProgressBar"]');
+            const cardProgressLabel = cardElement.querySelector('[data-id="cardProgressLabel"]');
+            const cardStatus = cardElement.querySelector('[data-id="cardStatus"]');
+            const rationaleButton = cardElement.querySelector('[data-id="rationaleButton"]');
+            const rationaleButtonText = cardElement.querySelector('[data-id="rationaleButtonText"]');
+
+            cardProgressBar.style.width = `${Math.max(0, progress)}%`;
+            rationaleButton.disabled = true;
+
+            if (progress === -1) {
+                // ERROR STATE
+                cardElement.classList.remove('animate-pulse-border');
+                cardStatus.textContent = 'ERROR';
+                cardStatus.classList.replace('text-primary-neon', 'text-danger-red');
+                cardStatus.classList.replace('text-warning-yellow', 'text-danger-red');
+                cardProgressBar.style.backgroundColor = '#EF4444';
+                cardProgressLabel.textContent = 'ERROR: Check Server Log.';
+                if (statusEntry) statusEntry.status = 'completed'; // Stop polling error videos
+
+            } else if (progress < 100) {
+                // ANALYZING STATE
+                cardElement.classList.add('animate-pulse-border');
+                cardStatus.textContent = 'ANALYZING';
+                cardStatus.classList.replace('text-warning-yellow', 'text-primary-neon');
+                cardStatus.classList.remove('text-safe-green');
+                cardProgressBar.style.backgroundColor = '#FBBF24'; // Warning Yellow
+                cardProgressLabel.textContent = `${progress}% Processing Frames...`;
+                if (statusEntry) statusEntry.status = 'analyzing';
+
+            } else {
+                // COMPLETE STATE
+                const style = mapCategoryToStyle(category);
+                
+                // Only update global metrics and log once per video
+                if (statusEntry.status !== 'completed') {
+                    // This block ensures final updates happen only once
+                    const oldTotalVideos = parseInt(document.getElementById('metricTotalVideos').textContent);
+                    animateCounter('metricTotalVideos', oldTotalVideos, oldTotalVideos + 1, 800);
+
+                    const frontEndCategory = style.name;
+                    chartData[frontEndCategory] = chartData[frontEndCategory] ? chartData[frontEndCategory] + 1 : 1;
+                    categoryChart.data = getChartConfig(chartData).data;
+                    categoryChart.update();
+                    updateCategorySummary(chartData);
+                    logMessage(`[CLASSIFIER - ${videoName}] Analysis complete. Category: ${category} (${style.name})`, style.color);
+                    statusEntry.status = 'completed'; // Lock status
+                }
+                
+                cardElement.classList.remove('animate-pulse-border');
+                cardStatus.textContent = 'COMPLETE';
+                cardStatus.classList.replace('text-primary-neon', 'text-safe-green');
+                cardStatus.classList.replace('text-warning-yellow', 'text-safe-green');
+                cardProgressBar.style.backgroundColor = '#10B981'; // Safe Green
+                cardProgressLabel.textContent = `Analysis complete. Classified as ${category}.`;
+
+                // Final Results Display & Animation
+                const cardFinalResults = cardElement.querySelector('[data-id="finalResults"]');
+                const cardFinalCategory = cardElement.querySelector('[data-id="finalCategory"]');
+                const cardDetectionCount = cardElement.querySelector('[data-id="detectionCount"]');
+                const cardTacometerNeedle = cardElement.querySelector('.tacometer-needle');
+                const cardTacometerLabel = cardElement.querySelector('[data-id="tacometerCategoryLabel"]');
+
+                cardFinalCategory.textContent = style.name;
+                cardFinalCategory.className = `text-md font-bold ${style.color}`;
+
+                animateCounter('detectionCount', parseInt(cardDetectionCount.textContent), data.alerts, 800);
+                cardDetectionCount.className = `text-md font-bold ${style.color}`;
+
+                cardTacometerNeedle.style.setProperty('--rotation-deg', `${style.rotation}deg`);
+                cardTacometerLabel.textContent = style.name;
+                cardTacometerLabel.className = `tacometer-label text-md font-bold text-center mt-2 ${style.color}`;
+
+                if (cardFinalResults.classList.contains('hidden')) {
+                     cardFinalResults.classList.remove('hidden');
+                     cardFinalResults.classList.add('animate-result-reveal');
+                }
+                
+                // Enable Rationale button on completion
+                rationaleButton.disabled = false;
+                rationaleButtonText.textContent = '✨ Generate Threat Rationale';
+            }
+            updateGlobalProgress();
+        }
+
+        async function generateRationaleHandler(videoName, serverCategory, detectionCount, buttonElement) {
+            const frontendCategory = mapCategoryToStyle(serverCategory).name;
+            const buttonTextElement = buttonElement.querySelector('[data-id="rationaleButtonText"]');
+
+            buttonElement.disabled = true;
+            buttonTextElement.textContent = 'Generating...';
+
+            logMessage(`[GEMINI] Requesting rationale for ${videoName} (${frontendCategory})...`, 'text-primary-neon');
+            
+            const systemInstruction = "You are a concise, objective security analyst providing rationale for automated video classification. Summarize why the classification was assigned in one sentence, and provide one clear next action.";
+            const userPrompt = `Video Name: ${videoName}. Classification: ${serverCategory} (${frontendCategory}). Weapon Detections: ${detectionCount}. Provide a single-sentence rationale and a single next step recommendation.`;
+
+            try {
+                const rationale = await geminiGenerateContent(userPrompt, systemInstruction);
+
+                // Add Rationale to the card (below the button or in a dedicated spot)
+                let rationaleDisplay = buttonElement.parentElement.querySelector('[data-id="rationaleDisplay"]');
+                if (!rationaleDisplay) {
+                    rationaleDisplay = document.createElement('p');
+                    rationaleDisplay.setAttribute('data-id', 'rationaleDisplay');
+                    rationaleDisplay.className = 'mt-3 pt-3 border-t border-gray-700 text-sm text-gray-300 whitespace-pre-wrap';
+                    buttonElement.parentElement.appendChild(rationaleDisplay);
+                }
+                
+                rationaleDisplay.textContent = rationale;
+                logMessage(`[GEMINI] Rationale received for ${videoName}.`, 'text-safe-green');
+
+            } catch (error) {
+                logMessage(`[GEMINI ERROR] Could not generate rationale for ${videoName}.`, 'text-danger-red');
+                console.error("Gemini Rationale Error:", error);
+                showModal("LLM Error", "Failed to connect to the Gemini API or receive a valid response.", true);
+
+            } finally {
+                buttonElement.disabled = false;
+                buttonTextElement.textContent = '✨ Generate Threat Rationale';
+            }
+        }
+
+        async function fetchProgress(videoName) {
+            const cardElement = videoData[videoName].card;
+            try {
+                const response = await fetch(`${API_BASE_URL}/progress/${videoName}`);
+                if (response.ok) {
+                    const data = await response.json();
+                    updateCardUI(videoName, cardElement, data);
+                    
+                } else if (response.status === 404) {
+                    // Video no longer exists or backend state is confused
+                    logMessage(`[ERROR] Progress check failed for ${videoName}. Server returned 404.`, 'text-danger-red');
+                    if (videoData[videoName]) {
+                        videoData[videoName].status = 'completed'; // Stop polling
+                    }
+                }
+            } catch (error) {
+                console.error(`Error polling ${videoName}:`, error);
+                // Assume temporary network error, do not stop polling unless explicitly marked as complete or error
+            }
+        }
+
+        function startPolling() {
+            if (activePollingId) {
+                clearInterval(activePollingId);
+            }
+
+            activePollingId = setInterval(async () => {
+                const videosToPoll = Object.keys(videoData).filter(name => videoData[name].status === 'analyzing' || videoData[name].status === 'queued');
+
+                if (videosToPoll.length === 0) {
+                    const totalVideos = Object.keys(videoData).length;
+                    const completedVideos = Object.keys(videoData).filter(name => videoData[name].status === 'completed').length;
+                    
+                    if (totalVideos === completedVideos && totalVideos > 0) {
+                         clearInterval(activePollingId);
+                         activePollingId = null;
+                         updateAnalyzeButtonState({ videos: Object.keys(videoData), history: {} }); // Just update button state for refresh
+                         logMessage('[SYSTEM] All pending video analyses complete. Polling stopped.', 'text-safe-green');
+                    }
+                    return;
+                }
+                
+                for (const videoName of videosToPoll) {
+                     await fetchProgress(videoName);
+                }
+            }, POLLING_INTERVAL);
+        }
+
+        async function fetchVideoDataAndRender() {
+            logMessage('[SYSTEM] Triggering server scan and analysis...', 'text-primary-neon');
+            analyzeButton.disabled = true;
+            analyzeButton.querySelector('#buttonText').textContent = 'FETCHING DATA...';
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/analyze`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ folder: 'trigger' }) // Dummy body to satisfy POST request
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Server responded with status ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                // 1. Reset Global State and UI
+                videoData = {};
+                videoCardsContainer.innerHTML = '';
+                let completedCount = 0;
+
+                // 2. Render all videos and populate videoData
+                data.videos.forEach(videoName => {
+                    const cardElement = getOrCreateCard(videoName);
+                    const statusData = data.history[videoName];
+                    const isNew = data.new_videos.includes(videoName);
+                    
+                    // Determine initial status based on server response
+                    let status;
+                    let initialData;
+                    if (statusData) {
+                        status = 'completed';
+                        initialData = { progress: 100, alerts: statusData.alerts, category: statusData.category };
+                        completedCount++;
+                    } else if (data.new_videos.includes(videoName)) {
+                        // Backend starts analysis in background thread immediately for new videos
+                        status = 'analyzing'; 
+                        initialData = { progress: 0, alerts: 0, category: 'Pending' };
+                    } else {
+                        status = 'unknown'; // Should not happen with current backend logic
+                        initialData = { progress: 0, alerts: 0, category: 'Pending' };
+                    }
+                    
+                    // Populate videoData global object
+                    videoData[videoName] = { card: cardElement, status: status };
+                    updateCardUI(videoName, cardElement, initialData);
+                });
+
+                // Set initial total processed videos
+                // NOTE: Since the metrics display was removed, this update is only for background logic.
+                // document.getElementById('metricTotalVideos').textContent = completedCount.toLocaleString();
+
+                // 3. Update Chart Data from History
+                Object.keys(chartData).forEach(key => chartData[key] = 0); // Reset chart counts
+                data.already_analyzed.forEach(videoName => {
+                     const category = data.history[videoName].category;
+                     const frontEndCategory = mapCategoryToStyle(category).name;
+                     chartData[frontEndCategory] = chartData[frontEndCategory] ? chartData[frontEndCategory] + 1 : 1;
+                });
+                categoryChart.data = getChartConfig(chartData).data;
+                categoryChart.update();
+                updateCategorySummary(chartData);
+
+                // 4. Start Polling for any currently analyzing or new videos
+                if (data.new_videos.length > 0) {
+                     logMessage(`[ANALYSIS] ${data.new_videos.length} new video(s) analysis started.`, 'text-primary-neon');
+                }
+                startPolling();
+
+                // 5. Final UI Update
+                updateAnalyzeButtonState(data);
+
+            } catch (error) {
+                showModal("Connection Error", `Failed to connect to Flask backend or parse response: ${error.message}. Ensure app.py is running.`, true);
+                logMessage(`[ERROR] Connection failed: ${error.message}`, 'text-danger-red');
+                analyzeButton.disabled = false;
+                analyzeButton.querySelector('#buttonText').textContent = 'CONNECTION ERROR - RETRY';
+            }
+        }
+
+        // --- Initialization ---
+        // The DOMContentLoaded handler will call fetchVideoDataAndRender() after mock Firebase auth check.
+        analyzeButton.addEventListener('click', fetchVideoDataAndRender);
+
+    </script>
+</body>
+</html>

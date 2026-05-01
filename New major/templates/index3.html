@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Analysis Console</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #39FF14; border-radius: 3px; }
+        .video-drop-zone { position: relative; overflow: hidden; border: 2px dashed #39FF14; }
+        .scan-line { position: absolute; top: 0; left: 0; width: 100%; height: 4px;
+            background: linear-gradient(90deg, transparent, #39FF14, transparent);
+            animation: scan-line 4s infinite linear; }
+        @keyframes scan-line {
+            0%,100% { transform: translateY(0%); }
+            50% { transform: translateY(100%); }
+        }
+    </style>
+</head>
+<body class="bg-[#10172A] text-gray-100 font-mono min-h-screen p-4">
+<div id="app" class="max-w-7xl mx-auto space-y-6">
+
+    <header class="text-center py-4 border-b border-[#39FF14]/50">
+        <h1 class="text-3xl font-bold text-[#39FF14]">VIDEO ANALYSIS CONSOLE</h1>
+        <p class="text-sm text-gray-400 mt-1">YOLO Analysis Status:
+            <span id="systemStatus" class="text-green-400 font-bold">ACTIVE</span></p>
+    </header>
+
+    <main class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+        <!-- LEFT PANEL -->
+        <section class="lg:col-span-1 space-y-4">
+            <div class="bg-[#1B263B] p-6 rounded-xl border border-[#39FF14]/30 shadow-lg">
+                <h2 class="text-lg font-semibold mb-3 text-[#39FF14]">LIVE ANALYSIS FEED</h2>
+                <div id="liveLogFeed"
+                     class="space-y-2 text-xs max-h-64 overflow-y-auto font-mono bg-[#10172A] p-3 rounded-lg border border-[#39FF14]/20">
+                    <p class="text-gray-400 text-center italic">Awaiting analysis output...</p>
+                </div>
+            </div>
+
+            <div class="bg-[#1B263B] p-6 rounded-xl border border-[#39FF14]/30 shadow-lg">
+                <h2 class="text-lg font-semibold mb-3 text-[#39FF14]">RECENT LOGS</h2>
+                <ul id="logFeed" class="space-y-2 text-sm max-h-40 overflow-y-auto"></ul>
+            </div>
+        </section>
+
+        <!-- CENTER PANEL -->
+        <section class="lg:col-span-2 space-y-4">
+            <div class="bg-[#1B263B] p-6 rounded-xl border border-[#39FF14]/30 shadow-lg">
+                <h2 class="text-lg font-semibold mb-3 text-[#39FF14]">VIDEO INPUT & QUEUE</h2>
+                <div id="dropZone"
+                     class="video-drop-zone w-full h-40 flex flex-col items-center justify-center mb-4 cursor-pointer hover:opacity-80 transition">
+                    <div class="scan-line"></div>
+                    <p class="text-lg text-gray-400">DROP ANY FILE HERE TO RE-SCAN SERVER FOLDER</p>
+                    <p class="text-sm text-gray-500">(File must exist in the server folder)</p>
+                    <input type="file" id="videoFileInput" accept="video/*" class="hidden">
+                </div>
+                <div id="videoCardsContainer" class="space-y-4 max-h-96 overflow-y-auto pr-2"></div>
+                <button id="analyzeButton"
+                        class="w-full py-3 bg-[#39FF14] text-[#10172A] font-bold rounded-lg hover:bg-green-400 transition disabled:opacity-50">
+                    <span id="buttonText">REFRESH / START ANALYSIS</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- RIGHT PANEL -->
+        <section class="lg:col-span-1">
+            <div class="bg-[#1B263B] p-6 rounded-xl border border-[#39FF14]/30 shadow-lg h-full">
+                <h2 class="text-lg font-semibold mb-4 text-[#39FF14]">CATEGORY DISTRIBUTION</h2>
+                <canvas id="categoryChart" class="w-full h-64"></canvas>
+            </div>
+        </section>
+    </main>
+
+    <footer class="bg-[#1B263B] p-4 rounded-xl border border-[#39FF14]/30 shadow-lg">
+        <h2 class="text-sm font-semibold mb-2 text-[#39FF14]">PIPELINE HEALTH</h2>
+        <div class="w-full bg-[#10172A] rounded-full h-3">
+            <div id="globalProgressBar" class="h-3 rounded-full transition-all duration-500"
+                 style="width: 0%; background-color: #00FF00;"></div>
+        </div>
+        <p id="globalProgressLabel" class="text-xs text-gray-400 mt-2 text-right">Awaiting Input...</p>
+    </footer>
+</div>
+
+<template id="video-card-template">
+    <div class="video-card bg-[#10172A] p-4 rounded-xl border border-[#39FF14]/30 shadow-md">
+        <h3 class="text-md font-semibold text-[#39FF14] mb-2 flex justify-between">
+            <span data-id="fileName" class="truncate">Video.mp4</span>
+            <span data-id="cardStatus" class="text-xs text-yellow-400 font-bold">QUEUED</span>
+        </h3>
+        <div class="w-full bg-[#1B263B] rounded-full h-2 mb-2">
+            <div data-id="cardProgressBar" class="h-2 rounded-full transition-all duration-300"
+                 style="width:0%;background-color:#FBBF24;"></div>
+        </div>
+        <p class="text-xs text-gray-500"><span data-id="cardProgressLabel">Awaiting analysis...</span></p>
+    </div>
+</template>
+
+<script>
+    const API_BASE_URL = window.location.origin;
+    const analyzeButton = document.getElementById('analyzeButton');
+    const videoCardsContainer = document.getElementById('videoCardsContainer');
+    const videoCardTemplate = document.getElementById('video-card-template');
+    const logFeed = document.getElementById('logFeed');
+    const liveLogFeed = document.getElementById('liveLogFeed');
+
+    function logMessage(message, color='text-gray-400') {
+        const li = document.createElement('li');
+        li.className = `${color}`;
+        li.innerHTML = `<span class="text-[#39FF14]/80">[${new Date().toLocaleTimeString()}]</span> ${message}`;
+        logFeed.prepend(li);
+        while (logFeed.children.length > 5) logFeed.removeChild(logFeed.lastChild);
+    }
+
+    async function fetchVideoDataAndRender() {
+        logMessage('[SYSTEM] Triggering analysis...', 'text-[#39FF14]');
+        analyzeButton.disabled = true;
+        try {
+            const response = await fetch(`${API_BASE_URL}/analyze`, { method: 'POST' });
+            const data = await response.json();
+            videoCardsContainer.innerHTML = '';
+            data.videos.forEach(videoName => {
+                const card = videoCardTemplate.content.cloneNode(true).firstElementChild;
+                card.querySelector('[data-id="fileName"]').textContent = videoName;
+                videoCardsContainer.appendChild(card);
+            });
+            logMessage('[SYSTEM] Analysis started for new videos.', 'text-[#39FF14]');
+        } catch (e) {
+            logMessage(`[ERROR] ${e.message}`, 'text-red-500');
+        }
+        analyzeButton.disabled = false;
+    }
+    analyzeButton.addEventListener('click', fetchVideoDataAndRender);
+
+    // Smooth Live Log Stream
+    const evtSource = new EventSource('/logs');
+    let renderQueue = [];
+    evtSource.onmessage = (event) => renderQueue.push(event.data);
+
+    function renderLogs() {
+        if (renderQueue.length > 0) {
+            const fragment = document.createDocumentFragment();
+            for (const msg of renderQueue.splice(0, 20)) {
+                const p = document.createElement('p');
+                if (msg.includes('no detections')) p.className = 'text-gray-400';
+                else if (msg.includes('detections')) p.className = 'text-red-400';
+                else if (msg.includes('Finished')) p.className = 'text-green-400 font-semibold';
+                else p.className = 'text-gray-300';
+                p.textContent = msg;
+                fragment.appendChild(p);
+            }
+            liveLogFeed.appendChild(fragment);
+            while (liveLogFeed.children.length > 100)
+                liveLogFeed.removeChild(liveLogFeed.firstChild);
+            liveLogFeed.scrollTop = liveLogFeed.scrollHeight;
+        }
+        requestAnimationFrame(renderLogs);
+    }
+    requestAnimationFrame(renderLogs);
+</script>
+</body>
+</html>

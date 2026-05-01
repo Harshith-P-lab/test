@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Risk Categorization Dashboard</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'primary-neon': '#39FF14',
+            'dark-bg': '#10172A',
+            'dark-card': '#1B263B',
+            'danger-red': '#EF4444',
+            'warning-yellow': '#FBBF24',
+            'safe-green': '#10B981',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    body { background-color: #10172A; color: #E5E7EB; font-family: 'Consolas', monospace; }
+    .neon-glow { box-shadow: 0 0 10px #39FF14; }
+    .chart-wrapper { transition: transform 0.3s ease; }
+    .chart-wrapper:hover { transform: scale(1.05); }
+    .animate-pulse-border { animation: pulseBorder 1.5s infinite ease-in-out; }
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 10px #39FF14; }
+      50% { box-shadow: 0 0 25px #39FF14; }
+    }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-thumb { background: #39FF14; border-radius: 3px; }
+
+    /* Equal heights */
+    .equal-card { height: 500px; }
+
+    /* Card animation */
+    .video-card {
+      min-height: 240px;
+      max-height: 240px;
+      overflow: hidden;
+      position: relative;
+      transition: all 0.4s ease-in-out;
+    }
+
+    .video-card.expanded {
+      max-height: 600px; /* expanded for video */
+      transition: all 0.4s ease-in-out;
+    }
+
+    /* Slight upward adjustment for eye button */
+    .eye-btn {
+      position: absolute;
+      top: 4px;
+      right: 10px;
+      z-index: 10;
+    }
+
+    .modal-bg { background: rgba(0, 0, 0, 0.75); }
+  </style>
+</head>
+
+<body class="p-4 min-h-screen">
+  <div class="max-w-7xl mx-auto space-y-6">
+
+    <!-- Header -->
+    <header class="text-center py-4 border-b border-primary-neon/50">
+      <h1 class="text-3xl font-bold tracking-widest text-primary-neon neon-glow inline-block px-4 py-1 rounded-lg">
+        AUTOMATED VIDEO ANALYSIS CONSOLE
+      </h1>
+    </header>
+
+    <!-- Main Grid -->
+    <main class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+
+      <!-- Logs -->
+      <section class="lg:col-span-1">
+        <div class="bg-dark-card p-6 rounded-xl border border-primary-neon/30 shadow-lg equal-card flex flex-col">
+          <h2 class="text-lg font-semibold mb-3 text-primary-neon">RECENT LOGS</h2>
+          <ul id="logFeed" class="space-y-2 text-sm overflow-y-auto flex-grow pr-2"></ul>
+        </div>
+      </section>
+
+      <!-- Video Pipeline -->
+      <section class="lg:col-span-2">
+        <div class="bg-dark-card p-6 rounded-xl border border-primary-neon/30 shadow-lg equal-card flex flex-col">
+          <h2 class="text-lg font-semibold mb-3 text-primary-neon">VIDEO PIPELINE</h2>
+          <div id="videoCardsContainer" class="space-y-4 overflow-y-auto pr-2 flex-grow"></div>
+          <button id="analyzeButton"
+            class="w-full py-3 bg-primary-neon text-dark-bg font-bold rounded-lg hover:bg-safe-green transition duration-200 mt-4">
+            REFRESH / START ANALYSIS
+          </button>
+        </div>
+      </section>
+
+      <!-- Chart Section -->
+      <section class="lg:col-span-1">
+        <div class="bg-dark-card p-6 rounded-xl border border-primary-neon/30 shadow-lg equal-card flex flex-col items-center justify-between">
+          <h2 class="text-lg font-semibold mb-4 text-primary-neon">GLOBAL SENSITIVITY DISTRIBUTION</h2>
+          <div class="chart-wrapper w-full h-64">
+            <canvas id="categoryChart"></canvas>
+          </div>
+          <div id="categorySummary" class="mt-6 text-sm w-full space-y-1"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-dark-card p-4 rounded-xl border border-primary-neon/30 shadow-lg">
+      <h2 class="text-sm font-semibold mb-2 text-primary-neon">PIPELINE STATUS</h2>
+      <div class="w-full bg-dark-bg rounded-full h-3">
+        <div id="globalProgressBar" class="h-3 rounded-full transition-all duration-500"
+             style="width:0%;background-color:#00FF00;"></div>
+      </div>
+      <p id="globalProgressLabel" class="text-xs text-gray-400 mt-2 text-right">Awaiting Video Input...</p>
+    </footer>
+  </div>
+
+  <!-- Modal -->
+  <div id="adultWarningModal" class="hidden fixed inset-0 flex items-center justify-center modal-bg z-50">
+    <div class="bg-danger-red text-white p-8 rounded-2xl shadow-2xl text-center w-96 border border-red-600 neon-glow">
+      <h3 class="text-2xl font-extrabold mb-4 tracking-wide">⚠️ HIGH RISK CONTENT</h3>
+      <p class="text-base mb-6 leading-relaxed">
+        This video is categorized as <span class="font-bold">High Risk</span> and may contain sensitive visuals.
+        Are you sure you want to continue?
+      </p>
+      <div class="flex justify-center gap-6">
+        <button id="cancelModal"
+          class="px-5 py-2 bg-dark-card text-white rounded-lg hover:bg-gray-700 transition">Cancel</button>
+        <button id="continueModal"
+          class="px-5 py-2 bg-white text-danger-red font-bold rounded-lg hover:bg-gray-100 transition">Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Template -->
+  <template id="video-card-template">
+    <div class="video-card bg-dark-bg p-4 rounded-xl border border-primary-neon/30 shadow-md relative">
+      <div class="flex justify-between items-center mb-2">
+        <h3 class="text-md font-semibold text-primary-neon"><span data-id="fileName">Video.mp4</span></h3>
+        <span data-id="cardStatus" class="text-xs text-warning-yellow font-bold">QUEUED</span>
+      </div>
+      <div class="w-full bg-dark-card rounded-full h-2 mb-2">
+        <div data-id="cardProgressBar" class="h-2 rounded-full transition-all duration-300"
+             style="width:0%;background-color:#FBBF24;"></div>
+      </div>
+      <p class="text-xs text-gray-500 mb-2"><span data-id="cardProgressLabel">Awaiting analysis...</span></p>
+
+      <!-- Eye Button moved up slightly -->
+      <button class="eye-btn hidden text-primary-neon hover:text-safe-green text-xl transition">👁️</button>
+
+      <div data-id="finalResults" class="hidden mt-4 pt-4 border-t border-gray-700/50">
+        <p class="text-xs text-gray-400">Category:</p>
+        <p data-id="finalCategory" class="text-md font-bold text-warning-yellow mb-2">UNKNOWN</p>
+        <p class="text-xs text-gray-400">Detections:</p>
+        <p data-id="detectionCount" class="text-md font-bold text-white">0</p>
+      </div>
+    </div>
+  </template>
+
+  <script>
+    const API_BASE_URL = window.location.origin;
+    const logFeed = document.getElementById("logFeed");
+    let videoData = {};
+    let pollingInterval;
+    const analyzedSet = new Set();
+
+    // Modal logic
+    let modalResolve;
+    const modal = document.getElementById('adultWarningModal');
+    document.getElementById('cancelModal').onclick = () => { modal.classList.add('hidden'); modalResolve(false); };
+    document.getElementById('continueModal').onclick = () => { modal.classList.add('hidden'); modalResolve(true); };
+    function showAdultWarning() {
+      return new Promise((resolve) => { modalResolve = resolve; modal.classList.remove('hidden'); });
+    }
+
+    function logMessage(msg, color = 'text-gray-400') {
+      const li = document.createElement('li');
+      li.className = color;
+      li.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      logFeed.prepend(li);
+      if (logFeed.children.length > 7) logFeed.removeChild(logFeed.lastChild);
+    }
+
+    // Chart setup
+    let categoryChart;
+    const chartData = { 'High Risk': 0, 'Medium Concern': 0, 'Low Risk': 0 };
+    function initChart() {
+      const ctx = document.getElementById('categoryChart').getContext('2d');
+      categoryChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: ['High Risk', 'Medium Concern', 'Low Risk'],
+          datasets: [{
+            data: Object.values(chartData),
+            backgroundColor: ['#EF4444', '#FBBF24', '#10B981'],
+            borderColor: '#1B263B',
+            borderWidth: 3,
+            hoverOffset: 12
+          }]
+        },
+        options: {
+          cutout: '70%',
+          plugins: {
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const total = ctx.dataset.data.reduce((a,b)=>a+b,0);
+                  const percent = total ? ((ctx.raw / total) * 100).toFixed(1) : 0;
+                  return `${ctx.label}: ${percent}% (${ctx.raw} videos)`;
+                }
+              }
+            },
+            legend: { display: false }
+          }
+        }
+      });
+      updateCategorySummary(chartData);
+    }
+
+    function updateChart(category) {
+      if (category === 'High Risk') chartData['High Risk']++;
+      else if (category === 'Medium Concern') chartData['Medium Concern']++;
+      else if (category === 'Low Risk') chartData['Low Risk']++;
+      categoryChart.data.datasets[0].data = Object.values(chartData);
+      categoryChart.update();
+      updateCategorySummary(chartData);
+    }
+
+    function updateCategorySummary(data) {
+      const summary = document.getElementById('categorySummary');
+      summary.innerHTML = '';
+      const total = Object.values(data).reduce((a, b) => a + b, 0);
+      for (const [label, val] of Object.entries(data)) {
+        const color = label === 'High Risk' ? 'text-danger-red'
+          : label === 'Medium Concern' ? 'text-warning-yellow' : 'text-safe-green';
+        const percent = total ? ((val / total) * 100).toFixed(1) : 0;
+        summary.innerHTML += `<div class="flex justify-between"><span class="text-gray-400">${label}</span><span class="${color} font-bold">${percent}%</span></div>`;
+      }
+    }
+
+    function getOrCreateCard(name) {
+      let c = document.querySelector(`.video-card[data-name="${name}"]`);
+      if (!c) {
+        c = document.getElementById('video-card-template').content.cloneNode(true).firstElementChild;
+        c.setAttribute('data-name', name);
+        c.querySelector('[data-id="fileName"]').textContent = name;
+        document.getElementById('videoCardsContainer').prepend(c);
+      }
+      return c;
+    }
+
+    function mapCategory(cat) {
+      return cat === 'High Risk' ? '#EF4444' : cat === 'Medium Concern' ? '#FBBF24' : '#10B981';
+    }
+
+    async function updateCardUI(name, data) {
+      const c = videoData[name].card;
+      const bar = c.querySelector('[data-id="cardProgressBar"]');
+      const lbl = c.querySelector('[data-id="cardProgressLabel"]');
+      const st = c.querySelector('[data-id="cardStatus"]');
+      const final = c.querySelector('[data-id="finalResults"]');
+      const eyeBtn = c.querySelector('.eye-btn');
+
+      if (data.progress < 100) {
+        c.classList.add('animate-pulse-border');
+        st.textContent = 'ANALYZING';
+        lbl.textContent = `Processing ${data.progress}%...`;
+        bar.style.width = `${data.progress}%`;
+        eyeBtn.classList.add('hidden');
+        if (!analyzedSet.has(`start_${name}`)) {
+          logMessage(`Analyzing: ${name}`, 'text-warning-yellow');
+          analyzedSet.add(`start_${name}`);
+        }
+      } else {
+        c.classList.remove('animate-pulse-border');
+        const color = mapCategory(data.category);
+        st.textContent = 'COMPLETE';
+        bar.style.backgroundColor = color;
+        bar.style.width = '100%';
+        lbl.textContent = `Completed (${data.category})`;
+        final.classList.remove('hidden');
+        final.querySelector('[data-id="finalCategory"]').textContent = data.category;
+        final.querySelector('[data-id="finalCategory"]').style.color = color;
+        final.querySelector('[data-id="detectionCount"]').textContent = data.alerts;
+        eyeBtn.classList.remove('hidden');
+
+        if (!videoData[name].charted) {
+          updateChart(data.category);
+          videoData[name].charted = true;
+        }
+
+        if (!analyzedSet.has(`result_${name}`)) {
+          logMessage(`Result: ${name} → ${data.category}`,
+            data.category === 'High Risk' ? 'text-danger-red'
+            : data.category === 'Medium Concern' ? 'text-warning-yellow'
+            : 'text-safe-green');
+          analyzedSet.add(`result_${name}`);
+        }
+
+        if (!eyeBtn.onclick) {
+          eyeBtn.onclick = async () => {
+            const v = c.querySelector('video');
+            if (v) { v.remove(); c.classList.remove('expanded'); return; }
+            if (data.category === 'High Risk') {
+              const allow = await showAdultWarning();
+              if (!allow) return;
+            }
+            const video = document.createElement('video');
+            video.src = `/videos/${name}`;
+            video.controls = true;
+            video.className = 'w-full rounded-lg mt-3';
+            c.appendChild(video);
+            c.classList.add('expanded');
+            video.play();
+          };
+        }
+      }
+      updateGlobalProgress();
+    }
+
+    async function fetchVideoDataAndRender() {
+      logMessage("Fetching video data...", 'text-primary-neon');
+      const res = await fetch(`${API_BASE_URL}/analyze`, { method: 'POST' });
+      const d = await res.json();
+
+      videoData = {};
+      d.videos.forEach(v => {
+        const c = getOrCreateCard(v);
+        const s = d.history[v];
+        const status = s ? { progress: 100, alerts: s.alerts, category: s.category }
+                         : { progress: 0, alerts: 0, category: 'Pending' };
+        videoData[v] = { card: c };
+        updateCardUI(v, status);
+      });
+      startPolling(d.videos);
+    }
+
+    async function pollProgress(videos) {
+      for (const v of videos) {
+        const res = await fetch(`${API_BASE_URL}/progress/${encodeURIComponent(v)}`);
+        const data = await res.json();
+        updateCardUI(v, data);
+      }
+    }
+
+    function startPolling(videos) {
+      if (pollingInterval) clearInterval(pollingInterval);
+      pollingInterval = setInterval(() => pollProgress(videos), 2000);
+    }
+
+    function updateGlobalProgress() {
+      const total = Object.keys(videoData).length;
+      const complete = Object.values(videoData).filter(v => v.card.querySelector('[data-id="cardStatus"]').textContent === 'COMPLETE').length;
+      const percent = total ? (complete / total) * 100 : 0;
+      document.getElementById('globalProgressBar').style.width = `${percent}%`;
+      document.getElementById('globalProgressLabel').textContent = `${complete}/${total} videos processed`;
+    }
+
+    document.getElementById('analyzeButton').addEventListener('click', () => location.reload());
+    window.onload = () => { initChart(); fetchVideoDataAndRender(); };
+  </script>
+</body>
+</html>

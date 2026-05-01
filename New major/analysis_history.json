@@ -1,0 +1,22 @@
+{
+    "c.mp4": {
+        "alerts": 49,
+        "category": "Medium Concern"
+    },
+    "Basic Knife Fighting Techniques - Self Defense Training - Kali Center (360p, h264).mp4": {
+        "alerts": 1508,
+        "category": "High Risk"
+    },
+    "kantara.mp4": {
+        "alerts": 1,
+        "category": "Low Risk"
+    },
+    "The Basic Rules of Firearms Safety - Smith & Wesson (720p, h264).mp4": {
+        "alerts": 715,
+        "category": "High Risk"
+    },
+    "mu.mp4": {
+        "alerts": 392,
+        "category": "High Risk"
+    }
+}
